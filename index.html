@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
@@ -26,6 +25,9 @@ input{-webkit-user-select:text;user-select:text;width:100%;font-size:32px;text-a
 #card button{display:block;width:100%;margin-top:12px;padding:12px;font-size:16px}
 .code{font-size:60px;font-weight:200;letter-spacing:8px}.breath{animation:br 2s ease-in-out infinite}@keyframes br{50%{opacity:.25}}
 #op{position:fixed;left:26px;top:calc(82px + env(safe-area-inset-top,0px));font-size:14px;color:#4a4744;pointer-events:none}
+#card{max-height:92vh;overflow-y:auto}
+ol{list-style:none;margin-top:12px}li{display:flex;gap:12px;align-items:baseline;padding:4px 0;font-size:18px}li b{width:22px;font-weight:400;opacity:.6}li small{margin-left:auto;font-size:12px;opacity:.6}
+input.name{font-size:20px;letter-spacing:0}li em{font-style:normal;max-width:8em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 </style>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -201,8 +203,8 @@ function land(){
   view();sync();judge();
 }
 function gameOver(){
-  releaseLock();state='over';const rec=score>best;if(rec){best=score;try{localStorage.setItem('jumpBest',best)}catch(e){}}
-  show(`<h1>${rec?'新紀錄':'本次得分'}</h1><div class="code">${score}</div><p>最高分 ${best}</p><button data-act="solo">重新開始</button><button data-act="home">返回主選單</button>`);
+  const place=addRank(score);releaseLock();state='over';const rec=score>best;if(rec){best=score;try{localStorage.setItem('jumpBest',best)}catch(e){}}
+  show(`<h1>${rec?'新紀錄':'本次得分'}</h1><div class="code">${score}</div><p>最高分 ${best}${place?`<br>本局排行第 ${place} 名`:''}</p><button data-act="solo">重新開始</button><button data-act="rank">排行榜</button><button data-act="home">返回主選單</button>`);
 }
 function target(){
   const i=pk&&me.dead&&me.t>1.1?op.i:cur.i;ensure(i+1);const c=map[i],n=map[i+1];return iso((c.a+n.a)/2,(c.b+n.b)/2);
@@ -294,14 +296,44 @@ addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('keydown',e=>{if(e.code==='Space'&&$('mask').hidden){e.preventDefault();if(!e.repeat)press()}});
 addEventListener('keyup',e=>{if(e.code==='Space')release()});
 
+/* ───── 排行榜（僅存於本裝置）───── */
+function loadRank(){
+  try{const r=JSON.parse(localStorage.getItem('jumpRank'));if(Array.isArray(r))return r}catch(e){}
+  return best?[{s:best,d:'過往最佳'}]:[];
+}
+function addRank(n){
+  if(n<=0)return 0;const t=new Date(),r=loadRank(),me_={s:n,d:`${t.getFullYear()}/${t.getMonth()+1}/${t.getDate()}`};
+  r.push(me_);r.sort((a,b)=>b.s-a.s);const top=r.slice(0,10);
+  try{localStorage.setItem('jumpRank',JSON.stringify(top))}catch(e){}
+  return top.indexOf(me_)+1;
+}
+function showRank(){
+  const rows=loadRank().map((x,i)=>`<li><b>${i+1}</b><em>${esc(playerName)}</em><span>${Number(x.s)||0}</span><small>${String(x.d).replace(/[<>&]/g,'')}</small></li>`).join('');
+  show(`<h1>排行榜</h1>${rows?`<ol>${rows}</ol>`:'<p>還沒有紀錄，玩一局單人模式吧</p>'}${home}`);
+}
+
+/* ───── 玩家名稱（綁定本裝置的瀏覽器）───── */
+let playerName='';try{playerName=localStorage.getItem('jumpName')||''}catch(e){}
+const esc=t=>t.replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+function askName(){
+  show(`<h1>${playerName?'修改名字':'取個名字'}</h1><p id="st">名字會顯示在排行榜上</p><input id="name" class="name" maxlength="10" autocomplete="off" placeholder="最多 10 個字" value="${esc(playerName)}"><button data-act="saveName">確定</button>`);
+}
+
 /* ───── 介面 ───── */
 function show(html){$('card').innerHTML=html;$('mask').hidden=false}
 const home='<button data-act="home">返回主選單</button>';
 function menu(){
   leave();pk=false;reset();state='menu';
-  show('<h1>靜躍</h1><p>按住蓄力，放開跳躍<br>落在中心可累積連擊</p><button data-act="solo">單人模式</button><button data-act="pk">雙人即時 PK</button>');
+  if(!playerName){askName();return}
+  show('<h1>靜躍</h1><p>按住蓄力，放開跳躍<br>落在中心可累積連擊</p><button data-act="solo">單人模式</button><button data-act="pk">雙人即時 PK</button><button data-act="rank">排行榜</button><button data-act="rename">玩家：'+esc(playerName)+'（改名）</button>');
 }
 const acts={
+  rename:()=>askName(),
+  saveName(){
+    const v=$('name').value.trim();if(!v){$('st').textContent='請先輸入名字';return}
+    playerName=v;try{localStorage.setItem('jumpName',v)}catch(e){}menu();
+  },
+  rank:()=>showRank(),
   solo(){pk=false;reset();state='ready';$('mask').hidden=true;wake()},
   pk(){show('<h1>雙人 PK</h1><button data-act="create">創建房間</button><button data-act="join">加入房間</button>'+home)},
   create:()=>host(),
@@ -390,7 +422,3 @@ addEventListener('resize',resize);resize();menu();requestAnimationFrame(loop);
 </script>
 </body>
 </html>
-
-
-
-
